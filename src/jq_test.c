@@ -18,6 +18,8 @@ static void run_jq_exhaust_and_reuse_tests(void);
 static void run_jq_pthread_tests(void);
 #endif
 
+#define TIMEOUT_SEC 5
+
 int jq_testsuite(jv libdirs, int verbose, int argc, char* argv[]) {
   int skip = -1;
   int take = -1;
@@ -198,7 +200,7 @@ static void run_jq_tests(jv lib_dirs, int verbose, FILE *testdata, int skip, int
         printf("*** Expected result is invalid on line %u: %s\n", lineno, buf);
         goto fail;
       }
-      jv actual = jq_next(jq);
+      jv actual = jq_next(jq, TIMEOUT_SEC);
       if (!jv_is_valid(actual)) {
         jv_free(expected);
         jv_free(actual);
@@ -229,7 +231,7 @@ static void run_jq_tests(jv lib_dirs, int verbose, FILE *testdata, int skip, int
       jv_free(actual);
     }
     if (pass) {
-      jv extra = jq_next(jq);
+      jv extra = jq_next(jq, TIMEOUT_SEC);
       if (jv_is_valid(extra)) {
         printf("*** Superfluous result: ");
         jv_dump(extra, 0);
@@ -313,7 +315,7 @@ static void test_jq_start_resets_state(char *prog, const char *input) {
   jq_start(jq, parsed_input, 0);
   assert(test_start_state(jq, prog));
   while (1) {
-    jv result = jq_next(jq);
+    jv result = jq_next(jq, TIMEOUT_SEC);
     int valid = jv_is_valid(result);
     jv_free(result);
     if (!valid) { break; }
@@ -340,11 +342,11 @@ static void compile_args_and_check(jq_state *jq, const char *prog,
   assert(compiled);
 
   jq_start(jq, input, 0);
-  jv result = jq_next(jq);
+  jv result = jq_next(jq, TIMEOUT_SEC);
   assert(jv_is_valid(result));
   assert(jv_equal(result, expected));
 
-  jv extra = jq_next(jq);
+  jv extra = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(extra));
   jv_free(extra);
 }
@@ -407,11 +409,11 @@ static void run_jq_recompile_tests(void) {
   int compiled = jq_compile(jq, ". + 1");
   assert(compiled);
   jq_start(jq, jv_number(1), 0);
-  jv r = jq_next(jq);
+  jv r = jq_next(jq, TIMEOUT_SEC);
   assert(jv_is_valid(r));
   assert(jv_number_value(r) == 2);
   jv_free(r);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(r));
   jv_free(r);
 
@@ -419,11 +421,11 @@ static void run_jq_recompile_tests(void) {
   compiled = jq_compile(jq, ". * 2");
   assert(compiled);
   jq_start(jq, jv_number(5), 0);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(jv_is_valid(r));
   assert(jv_number_value(r) == 10);
   jv_free(r);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(r));
   jv_free(r);
 
@@ -435,11 +437,11 @@ static void run_jq_recompile_tests(void) {
                        jv_string("value"), jv_number(7))));
   assert(compiled);
   jq_start(jq, jv_null(), 0);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(jv_is_valid(r));
   assert(jv_number_value(r) == 107);
   jv_free(r);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(r));
   jv_free(r);
 
@@ -447,11 +449,11 @@ static void run_jq_recompile_tests(void) {
   compiled = jq_compile(jq, ". - 1");
   assert(compiled);
   jq_start(jq, jv_number(10), 0);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(jv_is_valid(r));
   assert(jv_number_value(r) == 9);
   jv_free(r);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(r));
   jv_free(r);
 
@@ -472,42 +474,42 @@ static void run_jq_exhaust_and_reuse_tests(void) {
   // First run: drain all results
   jq_start(jq, jv_parse("[1,2,3]"), 0);
   for (int i = 1; i <= 3; i++) {
-    jv r = jq_next(jq);
+    jv r = jq_next(jq, TIMEOUT_SEC);
     assert(jv_is_valid(r));
     assert(jv_number_value(r) == i);
     jv_free(r);
   }
-  jv r = jq_next(jq);
+  jv r = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(r));
   jv_free(r);
 
   // Reuse with new input on the same compiled program
   jq_start(jq, jv_parse("[10,20]"), 0);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(jv_is_valid(r));
   assert(jv_number_value(r) == 10);
   jv_free(r);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(jv_is_valid(r));
   assert(jv_number_value(r) == 20);
   jv_free(r);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(r));
   jv_free(r);
 
   // Reuse again with empty array (zero results)
   jq_start(jq, jv_parse("[]"), 0);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(r));
   jv_free(r);
 
   // Reuse once more after zero-result run
   jq_start(jq, jv_parse("[99]"), 0);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(jv_is_valid(r));
   assert(jv_number_value(r) == 99);
   jv_free(r);
-  r = jq_next(jq);
+  r = jq_next(jq, TIMEOUT_SEC);
   assert(!jv_is_valid(r));
   jv_free(r);
 
@@ -530,11 +532,11 @@ static int test_pthread_jq_parse(jq_state *jq, struct jv_parser *parser)
     value = jv_parser_next(parser);
     while (jv_is_valid(value)) {
         jq_start(jq, value, 0);
-        jv result = jq_next(jq);
+        jv result = jq_next(jq, TIMEOUT_SEC);
 
         while (jv_is_valid(result)) {
             jv_free(result);
-            result = jq_next(jq);
+            result = jq_next(jq, TIMEOUT_SEC);
         }
         jv_free(result);
         value = jv_parser_next(parser);
