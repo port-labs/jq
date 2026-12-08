@@ -15,9 +15,18 @@
 #include "jq.h"
 #include "builtin.h"
 #include "linker.h"
-#include "time.h"
+#include <time.h>
 
 #define CHECK_TIMEOUT_FREQ 100
+
+/* The timeout counts wall time on a monotonic clock. clock() counted CPU time of the whole
+ * process, so jq running on several threads timed out early, and it costs a system call
+ * (about 200 ns, against about 20 ns here). */
+static uint64_t monotonic_ns(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
 
 struct jq_state {
   void (*nomem_handler)(void *);
@@ -350,7 +359,7 @@ jv jq_next(jq_state *jq, unsigned int timeout_sec) {
   int backtracking = !jq->initial_execution;
 
   char check_timeout_freq = CHECK_TIMEOUT_FREQ;
-  clock_t deadline = clock() + timeout_sec * CLOCKS_PER_SEC;
+  uint64_t deadline = monotonic_ns() + (uint64_t)timeout_sec * 1000000000u;
 
   jq->initial_execution = 0;
   assert(jv_get_kind(jq->error) == JV_KIND_NULL);
@@ -363,7 +372,7 @@ jv jq_next(jq_state *jq, unsigned int timeout_sec) {
 
     if(check_timeout_freq != 0) {
       check_timeout_freq--;
-    } else if (clock() > deadline) {
+    } else if (monotonic_ns() > deadline) {
       return jv_invalid_with_msg(jv_string("timeout"));
     } else {
       check_timeout_freq = CHECK_TIMEOUT_FREQ;

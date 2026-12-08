@@ -2012,6 +2012,23 @@ jv jv_copy(jv j) {
  * deeply nested values.
  */
 void jv_free(jv j) {
+  // Most calls free a value with no payload, a string or number, or a container that is still
+  // shared. Handle those before setting up the loop below, which made jq 1.8 slower than 1.7.
+  if (!JVP_IS_ALLOCATED(j))
+    return;
+  switch (JVP_KIND(j)) {
+    case JV_KIND_STRING:
+      jvp_string_free(j);
+      return;
+    case JV_KIND_NUMBER:
+      jvp_number_free(j);
+      return;
+    default:
+      if (j.u.ptr->count > 1) {
+        j.u.ptr->count--;
+        return;
+      }
+  }
   jv* pending = NULL;
   size_t len = 0, cap = 0;
   while (1) {
